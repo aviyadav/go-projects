@@ -1,0 +1,9 @@
+# Database state (created at runtime; main() clears it for a clean demo)
+workflow.db
+workflow.db-wal
+workflow.db-shm
+workflow.db-journal
+# Legacy file-based state (pre-database version)
+workflow_states/
+# Build output
+workflow-engine.exe

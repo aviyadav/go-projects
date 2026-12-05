@@ -1,0 +1,59 @@
+// persistence.go: Step 2 from the article — durable state as JSON files.
+// NOTE (correction vs. article): encoding/json was missing from the
+// article's import list; without it this file does not compile.
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"sync"
+)
+
+const dataDir = "workflow_states"
+
+var stateMutex sync.Mutex
+
+func init() {
+	if err := os.MkdirAll(dataDir, 0755); err != nil {
+		fmt.Printf("Yikes! Error creating state directory: %v\n", err)
+	}
+}
+
+// SaveWorkflowState persists the order to workflow_states/<id>.json.
+func SaveWorkflowState(order *Order) error {
+	stateMutex.Lock()
+	defer stateMutex.Unlock()
+
+	fileName := fmt.Sprintf("%s/%s.json", dataDir, order.ID)
+	data, err := json.MarshalIndent(order, "", "  ")
+	if err != nil {
+		return fmt.Errorf("failed to turn order state into JSON: %w", err)
+	}
+	if err := os.WriteFile(fileName, data, 0644); err != nil {
+		return fmt.Errorf("failed to write order state to file %s: %w", fileName, err)
+	}
+	fmt.Printf("💾 Saved state for Order %s\n", order.ID)
+	return nil
+}
+
+// LoadWorkflowState restores an order from disk (e.g. after a crash/restart).
+func LoadWorkflowState(orderID string) (*Order, error) {
+	stateMutex.Lock()
+	defer stateMutex.Unlock()
+
+	fileName := fmt.Sprintf("%s/%s.json", dataDir, orderID)
+	data, err := os.ReadFile(fileName)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, fmt.Errorf("workflow state for order %s not found", orderID)
+		}
+		return nil, fmt.Errorf("couldn't read order state from file %s: %w", fileName, err)
+	}
+	var order Order
+	if err := json.Unmarshal(data, &order); err != nil {
+		return nil, fmt.Errorf("failed to turn JSON back into order state: %w", err)
+	}
+	fmt.Printf("📦 Loaded state for Order %s\n", order.ID)
+	return &order, nil
+}
